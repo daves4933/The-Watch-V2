@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isAlpha() { return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['alpha','admin']; }
+    function canPost() { return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.canPost == true; }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAlpha());
+      allow write: if isAlpha() || request.auth.uid == userId;
+    }
+
+    match /chats/{chatId} {
+      allow read: if isSignedIn();
+      allow write: if isAlpha();
+    }
+
+    match /chats/{chatId}/messages/{msgId} {
+      allow read: if isSignedIn();
+      allow create: if canPost();
+      allow update, delete: if isAlpha() || (isSignedIn() && request.auth.uid == resource.data.userId);
+    }
+
+    match /help_threads/{threadId} { allow read, write: if isSignedIn(); }
+  }
+}
